@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Certify oracle keys with a root key</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band"><div>
+  <span class="eyebrow"><a href="./">← Test oracle</a> · Tutorial 2 of 2</span>
+  <h1>Certify oracle keys with a root key</h1>
+  <p>In <a href="docs.html">tutorial 1</a> the program held the oracle's key, so a new or leaked key meant a new program. Here it holds a root key instead. The root key signs certificates that say which keys may sign prices, and for how long, so oracle keys can change while the program stays the same.</p>
+</div></header>
+<main>
+<article>
+
+  <ol class="contents">
+    <li><a href="#trust">What the program trusts</a></li>
+    <li><a href="#check">Add the certificate check</a></li>
+    <li><a href="#use">Use the price</a></li>
+    <li><a href="#spend">Run it with a signed price</a></li>
+    <li><a href="#refuse">Check that it refuses</a></li>
+    <li><a href="#limits">What a valid signature doesn't prove</a></li>
+    <li><a href="#chains">Bitcoin and Liquid</a></li>
+    <li><a href="#real">Move to a real oracle</a></li>
+  </ol>
+  <p class="muted">This builds on the program from <a href="docs.html">tutorial 1</a>. Steps 6 to 8 apply to that program as well.</p>
+
+  <h2 id="trust">1. What the program trusts</h2>
+  <p>A <strong>certificate</strong> is the root key's signed statement that another key may sign attestations for a feed between two times. Whoever spends the program now hands it the attestation and the certificates that lead from the root key to the key that signed it: the <em>chain</em>.</p>
+  <p class="flow"><b>root key</b> certifies → <b>oracle key</b> signs → <b>a price</b></p>
+  <p>A chain is one certificate, as above, or two: the root key can certify a <em>delegate</em> key, which certifies oracle keys in its place. The root key then stays offline and is used perhaps once a year.</p>
+  <table>
+    <tr><th>Value</th><th>Where it comes from</th><th>Why</th></tr>
+    <tr><td>Root key</td><td>Fixed in the program</td><td>It is the one key the program trusts.</td></tr>
+    <tr><td>Feed id</td><td>Fixed in the program</td><td>Otherwise a signed price for another feed would pass.</td></tr>
+    <tr><td>Attestation: value, time, info, signature</td><td>The witness</td><td>The oracle's key signed them.</td></tr>
+    <tr><td>Chain: one certificate, or two</td><td>The witness</td><td>The root key signed the first, and each certifies the key that signed the next.</td></tr>
+  </table>
+
+  <h2 id="check">2. Add the certificate check</h2>
+  <p>Keep the code from tutorial 1 and add this below it. It checks each certificate's signature, feed and dates, then checks the attestation against the key the chain ends at.</p>
+  <pre>// ---- Checking the oracle key's certificates: add this below the code you have ----------
+
+/// `(subject, feed_id, valid_from, valid_until, sig)`. A `feed_id` of zero covers any feed.
+type Certificate = (Pubkey, u256, u32, u32, Signature);
+
+/// The root's certificate for the oracle key, or the root's for a delegate followed by the
+/// delegate's for the oracle key.
+type CertificateChain = Either&lt;Certificate, (Certificate, Certificate)&gt;;
+
+fn or(a: bool, b: bool) -&gt; bool {
+    &lt;u1&gt;::into(jet::or_1(&lt;bool&gt;::into(a), &lt;bool&gt;::into(b)))
+}
+
+/// The digest an issuer signs to certify `subject` in `role`.
+fn certificate_digest(subject: Pubkey, role: u8, feed_id: u256, valid_from: u32, valid_until: u32) -&gt; u256 {
+    // The SHA-256 state after tag || tag, where tag = sha256("simplicity-oracle/certificate/v1").
+    let ctx: Ctx8 = (list![], (1, 0x881825ea42d05076c959ac3bc2e0ec0e2e88953bedb97fb1124cb6b805839205));
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, subject);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_1(ctx, role);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, feed_id);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_4(ctx, valid_from);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_4(ctx, valid_until);
+    jet::sha_256_ctx_8_finalize(ctx)
+}
+
+/// Check that `issuer` certified a key in `role` (1 signs prices, 2 signs certificates), for
+/// `feed_id` or any feed, over a range that includes `time`; return the certified key.
+fn verify_certificate(issuer: Pubkey, role: u8, feed_id: u256, time: u32, cert: Certificate) -&gt; Pubkey {
+    let (subject, cert_feed_id, valid_from, valid_until, sig): Certificate = cert;
+    assert!(or(jet::eq_256(cert_feed_id, 0), jet::eq_256(cert_feed_id, feed_id)));
+    assert!(jet::le_32(valid_from, time));
+    assert!(jet::le_32(time, valid_until));
+    jet::bip_0340_verify((issuer, certificate_digest(subject, role, cert_feed_id, valid_from, valid_until)), sig);
+    subject
+}
+
+/// Check that a key certified by `root` through `chain` signed `attestation` for `feed_id`
+/// with `nonce`; return its `(value, time)`.
+fn verify_certified_attestation(root: Pubkey, feed_id: u256, nonce: u256, chain: CertificateChain, attestation: Attestation) -&gt; (u64, u32) {
+    let (_, time, _, _): Attestation = attestation;
+    let key: Pubkey = match chain {
+        Left(cert: Certificate) =&gt; verify_certificate(root, 1, feed_id, time, cert),
+        Right(certs: (Certificate, Certificate)) =&gt; {
+            let (link, cert): (Certificate, Certificate) = certs;
+            let delegate: Pubkey = verify_certificate(root, 2, feed_id, time, link);
+            verify_certificate(delegate, 1, feed_id, time, cert)
+        },
+    };
+    verify_attestation(key, feed_id, nonce, attestation)
+}</pre>
+  <p class="muted">A certificate has no role field. The role, 1 for a key that signs prices and 2 for one that signs certificates, is hashed into what the issuer signed, so a certificate used in the wrong place fails its signature check. A certificate's dates are checked against the attestation's time, the only time a program can see.</p>
+
+  <h2 id="use">3. Use the price</h2>
+  <p>The program now fixes the root key in place of the oracle's, and takes the chain as a second witness value:</p>
+  <pre>// ---- Your program -----------------------------------------------------------------------
+
+/// The test oracle's root key. Anyone can sign as it: replace it before real funds.
+fn root_key() -&gt; Pubkey {
+    0x02690003b8eb4acc4d85df482b63a0e84e065927f77b38043df17ef1561bfad4
+}
+
+/// "BTC/USD:2" in ASCII, padded with zero bytes to 32: US cents per BTC.
+fn feed_id() -&gt; u256 {
+    0x4254432f5553443a320000000000000000000000000000000000000000000000
+}
+
+fn main() {
+    let chain: CertificateChain = witness::CHAIN;
+    let attestation: Attestation = witness::ATTESTATION;
+    // The 0 is the nonce: public attestations, which anyone can fetch and present.
+    let (price, time): (u64, u32) = verify_certified_attestation(root_key(), feed_id(), 0, chain, attestation);
+    // Spendable only when a certified oracle says BTC is below $80,000.00.
+    assert!(jet::lt_64(price, 8000000));
+}</pre>
+  <p>On the test oracle's <a href="./#price">Get a price</a> tab, choose <strong>it holds a root key</strong> as the way your contract trusts the oracle, and the tab shows the root key to copy.</p>
+
+  <h2 id="spend">4. Run it with a signed price</h2>
+  <p>With that choice made, sign a price below the threshold as a SimplicityHL witness file. It now carries the chain as well:</p>
+  <pre>{
+  "ATTESTATION": {
+    "value": "(7500000, 1796000000, 0xd3054da764b18575cdfbc6b803969696980823ea30c9395a775802b670e1246d, 0x5dfe541defea5ec2c5f91ae975bcaf658204c7793f5af2852b9fc85f0c7091c9e9bedc74b5f351d4717866342547108d7205d57b96772a94179a2ab6bcb5f354)",
+    "type": "(u64, u32, u256, Signature)"
+  },
+  "CHAIN": {
+    "value": "Left((0xde7664e3e108181916407ac3f53c69100b200428860aaa713a57ff2a40186262, 0x4254432f5553443a320000000000000000000000000000000000000000000000, 1795996400, 1796086400, 0x6d06ad423e05a411dbeee954df1cfb47bcd2e160d9a3a691d442cc01b87413c75a3ac80330c007b75b8b06b6f82a12ebc5222afd60e02173e84cc444b8136771))",
+    "type": "Either&lt;(Pubkey, u256, u32, u32, Signature), ((Pubkey, u256, u32, u32, Signature), (Pubkey, u256, u32, u32, Signature))&gt;"
+  }
+}</pre>
+  <p class="muted">This one is real: the program above accepts it. <code>Left</code> is a chain of one certificate. With a delegate the page writes <code>Right</code> and two.</p>
+  <p>Compile the program with its witness. The option depends on the compiler's version:</p>
+  <pre>simc price_below.simf --wit price_below.wit    # SimplicityHL 0.9
+simc price_below.simf price_below.wit          # 0.4</pre>
+  <p>It prints the program and the witness, encoded, which is what a transaction spending the program's address carries. The compiler checks the witness's types, not the signature: that is checked when the program runs, in your tools' test runner or when the chain validates the spend. From here the steps are your tools' own: fund the program's address, then spend it with that program and witness.</p>
+
+  <h2 id="refuse">5. Check that it refuses</h2>
+  <p>Everything tutorial 1 refused is still refused. <a href="./#refusal">Test a refusal</a> now also breaks the certificate. Each link opens it with that fault chosen:</p>
+  <table>
+    <tr><th>What is wrong with the certificate</th><th>What refuses it</th></tr>
+    <tr><td>It <a href="./#refusal:cert-expired">expired before the price's time</a>, or <a href="./#refusal:cert-future">starts after it</a></td><td>The two <code>le_32</code> assertions in <code>verify_certificate</code></td></tr>
+    <tr><td>It is <a href="./#refusal:cert-feed">for another feed</a></td><td>The <code>eq_256</code> assertion</td></tr>
+    <tr><td>It <a href="./#refusal:cert-role">lets the key sign certificates, not prices</a></td><td><code>bip_0340_verify</code> in <code>verify_certificate</code>: the program hashes role 1</td></tr>
+    <tr><td>Its signature is <a href="./#refusal:cert-sig">corrupted</a>, or <a href="./#refusal:cert-key">isn't its issuer's</a></td><td>The same</td></tr>
+    <tr><td>The price was signed <a href="./#refusal:att-key">by a key nobody certified</a></td><td><code>bip_0340_verify</code> in <code>verify_attestation</code></td></tr>
+  </table>
+  <p>Try both chains: the root key certifying the oracle's key itself, and through a delegate.</p>
+
+  <h2 id="limits">6. What a valid signature doesn't prove</h2>
+  <p>This applies with or without certificates: a program from <a href="docs.html">tutorial 1</a> calls <code>verify_attestation</code> where the examples here call <code>verify_certified_attestation</code>.</p>
+  <p>The check proves that a certified oracle said the feed had this value at this time. It doesn't prove the time is now: a program can't see the clock, and an attestation never stops verifying. Whoever spends the program picks the attestation that suits them best, out of every one the oracle ever signed. Decide which of these your program needs.</p>
+  <p class="muted">On Bitcoin, the two helpers in this step can't be compiled yet: see <a href="#chains">step 7</a>.</p>
+  <p><strong>Not dated in the future.</strong> A leaked oracle key could sign a price dated weeks ahead. A lock time stops that: the transaction can't be mined until the chain's time has nearly reached the attestation's.</p>
+  <pre>/// Refuse to be mined until the chain's median time is within `max_future_seconds` of
+/// `time`, so an attestation dated in the future can't be used yet.
+fn assert_not_from_the_future(time: u32, max_future_seconds: u32) {
+    let (borrow, earliest): (bool, u32) = jet::subtract_32(time, max_future_seconds);
+    assert!(&lt;u1&gt;::into(jet::complement_1(&lt;bool&gt;::into(borrow))));
+    jet::check_lock_time(earliest);
+}</pre>
+  <p>Call it with the time the check returned:</p>
+  <pre>    let (price, time): (u64, u32) = verify_certified_attestation(root_key(), feed_id(), 0, chain, attestation);
+    assert_not_from_the_future(time, 300);</pre>
+  <p class="muted">The spending transaction must then set its lock time to at least <code>time - 300</code>, with an input whose sequence is below <code>0xffffffff</code>. A chain's median time runs behind the clock, so a fresh attestation can't be used straight away: <a href="#chains">how long depends on the chain</a>. A larger allowance shortens that wait, and lets a forged attestation be dated that much further ahead.</p>
+  <p><strong>Not too old.</strong> A program can't require that a time has <em>not</em> passed, so there is no direct check. Two ways round it:</p>
+  <ul>
+    <li><strong>A challenge window.</strong> The program records the price and pays out only after a delay, during which anyone holding a newer attestation with a different price can cancel it.</li>
+    <li><strong>An attestation made for this coin.</strong> Have the oracle sign with a nonce that names the UTXO being spent. Such an attestation was signed after the UTXO existed, and works once. Pass this in place of the zero nonce:</li>
+  </ul>
+  <pre>/// The nonce of an attestation made for the UTXO this input spends: SHA256(txid || vout).
+fn current_outpoint_nonce() -&gt; u256 {
+    let (txid, vout): (u256, u32) = jet::current_prev_outpoint();
+    let ctx: Ctx8 = jet::sha_256_ctx_8_init();
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_32(ctx, txid);
+    let ctx: Ctx8 = jet::sha_256_ctx_8_add_4(ctx, vout);
+    jet::sha_256_ctx_8_finalize(ctx)
+}</pre>
+  <pre>    let (price, time): (u64, u32) =
+        verify_certified_attestation(root_key(), feed_id(), current_outpoint_nonce(), chain, attestation);</pre>
+  <p class="muted">To test it, open the Options on <a href="./#price">Get a price</a> and give the UTXO as the <strong>Nonce</strong>, written <code>txid:vout</code>, the txid as an explorer shows it. The page works out the nonce: the txid's bytes reversed, as a serialized transaction has them, then <code>vout</code> as 4 bytes, big-endian. A price made for another coin, or a public one, must then be refused.</p>
+  <p><strong>The rest.</strong></p>
+  <ul>
+    <li>Never take the root key, the feed id or the nonce from the witness. Whoever spends the program would then choose whom it trusts.</li>
+    <li><code>info</code>, the hash of the oracle's method and sources, is signed but not checked. To require one method, compare it with a constant.</li>
+    <li>The root key is trusted completely: whoever holds it can certify an oracle of their own.</li>
+    <li>The certificate format also has revocations, for a key that leaks before its certificate expires. This page and the test oracle don't cover them.</li>
+  </ul>
+
+  <h2 id="chains">7. Bitcoin and Liquid</h2>
+  <p>An attestation and a certificate name no chain, so the same signed price serves a program on either, and the test oracle makes no distinction. What differs is in the program and its transaction:</p>
+  <table>
+    <tr><th></th><th>Liquid</th><th>Bitcoin</th></tr>
+    <tr><td>Where Simplicity runs</td><td>Liquid and Liquid testnet</td><td>A dedicated Simplicity signet, for now: not mainnet, testnet or the default signet</td></tr>
+    <tr><td>The check in step 2</td><td colspan="2">The same code. It uses only the jets every Simplicity chain has: SHA-256, BIP-340 and integer comparison. It compiles for SimplicityHL's <code>core</code> target as well as <code>elements</code>.</td></tr>
+    <tr><td><code>assert_not_from_the_future</code> and <code>current_outpoint_nonce</code></td><td>As written: <code>check_lock_time</code> and <code>current_prev_outpoint</code> are Elements jets</td><td>Bitcoin's jet set has both jets under the same names, but SimplicityHL 0.9 compiles only for <code>elements</code> and <code>core</code>, so these two wait for a Bitcoin target</td></tr>
+    <tr><td>How far median time runs behind the clock</td><td>About six minutes: one-minute blocks</td><td>About an hour: ten-minute blocks</td></tr>
+    <tr><td>So a fresh price, with a 300-second allowance, can be used after about</td><td>A minute</td><td>Fifty-five minutes</td></tr>
+    <tr><td>The program's address</td><td colspan="2">Different on each chain, so a program is deployed to each separately.</td></tr>
+  </table>
+  <p>On Bitcoin the hour matters. A program that needs a price fresher than that can't get it from the lock time alone: raise the allowance and accept that a forged attestation can be dated that far ahead, or rely on a challenge window or an attestation made for the coin.</p>
+  <p class="muted">The outpoint nonce hashes a transaction id, so an attestation made for one coin is in practice tied to its chain as well. A public attestation is valid on every chain at once, which is what public means.</p>
+
+  <h2 id="real">8. Move to a real oracle</h2>
+  <p>The keys in the examples are public test keys: their secrets are published, so anyone can sign any price your program will accept. Before real funds, get three things from the oracle you mean to trust:</p>
+  <ul>
+    <li><strong>Its key.</strong> The root key, if it publishes certificates, or the oracle's own key if you check prices against that directly. Replace the constant in your program with it.</li>
+    <li><strong>The feed's name</strong>, exactly as it signs it, such as <code>BTC/USD:2</code>. The feed id in your program is that name in ASCII, padded with zero bytes to 32: the test oracle shows it for any name you set under <a href="./#settings">Keys and settings</a>.</li>
+    <li><strong>Where it publishes</strong> its attestations and certificates. They are JSON documents of the shapes the test oracle shows under <em>The attestation</em> and <em>The chain</em> in each result.</li>
+  </ul>
+  <p>Then check one before you rely on it. Paste a real attestation and its chain into <a href="./#check">Check or convert</a> with the oracle's key: it runs the same check as your program, and turns them into a witness file or params. Run the refusals in step 5 once more against the program with its real key: every one of them must still fail, now because the test keys mean nothing to it.</p>
+  <p class="muted">The byte layout of both formats is in <a href="https://github.com/stringhandler/test-oracle#the-formats">the repository's README</a>.</p>
+</article>
+</main>
+<script type="module">
+  for (const pre of document.querySelectorAll('article pre')) {
+    const b = document.createElement('button');
+    b.className = 'plain copy';
+    b.textContent = 'Copy';
+    b.addEventListener('click', () => navigator.clipboard.writeText(pre.textContent + '\n').then(() => { b.textContent = 'Copied'; }, () => { b.textContent = "Couldn't copy"; }));
+    pre.before(b);
+  }
+</script>
+</body>
+</html>
