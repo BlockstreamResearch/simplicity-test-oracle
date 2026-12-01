@@ -6,18 +6,18 @@
 <meta name="color-scheme" content="light dark">
 <title>Oracle key certificates for Simplicity on Liquid and Bitcoin</title>
 <meta name="description" content="Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.">
-<link rel="canonical" href="https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html">
+<link rel="canonical" href="https://stringhandler.github.io/simplicity-test-oracle/simplicity-oracle-certificates.html">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Test oracle">
 <meta property="og:title" content="Oracle key certificates for Simplicity on Liquid and Bitcoin">
 <meta property="og:description" content="Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.">
-<meta property="og:url" content="https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html">
-<meta property="og:image" content="https://stringhandler.github.io/test-oracle/og.png">
+<meta property="og:url" content="https://stringhandler.github.io/simplicity-test-oracle/simplicity-oracle-certificates.html">
+<meta property="og:image" content="https://stringhandler.github.io/simplicity-test-oracle/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "proficiencyLevel": "Intermediate", "name": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "headline": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "description": "Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.", "url": "https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html", "inLanguage": "en", "image": "https://stringhandler.github.io/test-oracle/og.png", "about": ["Simplicity", "SimplicityHL", "Liquid Network", "Bitcoin", "Oracle"]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "proficiencyLevel": "Intermediate", "name": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "headline": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "description": "Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.", "url": "https://stringhandler.github.io/simplicity-test-oracle/simplicity-oracle-certificates.html", "inLanguage": "en", "image": "https://stringhandler.github.io/simplicity-test-oracle/og.png", "about": ["Simplicity", "SimplicityHL", "Liquid Network", "Bitcoin", "Oracle"]}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -223,7 +223,12 @@ fn current_outpoint_nonce() -&gt; u256 {
     <li><strong>Where it publishes</strong> its attestations and certificates. They are JSON documents of the shapes the test oracle shows under <em>The attestation</em> and <em>The chain</em> in each result.</li>
   </ul>
   <p>Then try one before you rely on it. Write a real attestation as a witness, with its fields in the order the examples above have them, and run your program with it. Run the refusals in step 5 once more against the program with its real key: every one of them must still fail, now because the test keys mean nothing to it.</p>
-  <p class="muted">The byte layout of both formats is in <a href="https://github.com/stringhandler/test-oracle#the-formats">the repository's README</a>.</p>
+  <p class="muted">For reference, the byte layout of both formats. Each is a BIP-340 signature over the digest:</p>
+  <pre>attestation  digest = SHA256(tag || tag || feed_id || value || time || info || nonce)
+             tag = SHA256("simplicity-oracle/attestation/v1")
+certificate  digest = SHA256(ctag || ctag || subject || role || feed_id || valid_from || valid_until)
+             ctag = SHA256("simplicity-oracle/certificate/v1")</pre>
+  <p class="muted"><code>feed_id</code> is the feed's name padded with zero bytes to 32, or all zero in a certificate for any feed. <code>value</code> is 8 bytes, the times 4 and <code>role</code> 1, all big-endian. <code>subject</code>, <code>info</code> and <code>nonce</code> are 32 bytes each.</p>
 </article>
 </main>
 <script type="module">
