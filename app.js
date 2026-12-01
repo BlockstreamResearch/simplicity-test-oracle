@@ -3,14 +3,12 @@
 // writes into a folder they picked (where the browser lets a page do that) or downloads.
 
 import {
-  ATTESTATION_TAG, CERTIFICATE_TAG, DEFAULT_FEED, DEFAULT_INFO_TEXT, OracleError, ROLE_DELEGATE, ROLE_ORACLE,
-  TEST_KEYS, attestationDigest, attestationMessage, certificateDigest, certificateMessage, checkAttestation,
-  checkChain, checkDirect, decimals, feedId, hex, makeAttestation, makeCertificate, makeParams, makeWitness, priceText, randomBytes, randomSecret,
-  scaled, sha256, sign, taggedHash, unhex, utf8, utxoNonce, xonly,
+  DEFAULT_FEED, DEFAULT_INFO_TEXT, OracleError, ROLE_DELEGATE, ROLE_ORACLE, TEST_KEYS, checkChain, checkDirect, decimals,
+  feedId, hex, makeAttestation, makeCertificate, makeParams, makeWitness, priceText, randomBytes, randomSecret,
+  scaled, sha256, unhex, utf8, utxoNonce, xonly,
 } from './oracle.js';
 
 const ROLES = ['root', 'delegate', 'oracle'];
-const ZERO = new Uint8Array(32);
 const HOUR = 3600, DAY = 86400;
 const $ = id => document.getElementById(id);
 const val = id => $(id).value.trim();
@@ -35,23 +33,18 @@ function copyButton(text) {
 }
 
 // ---- Tabs -------------------------------------------------------------------------------
-// One [data-tab] panel shows at a time: the one the address's #fragment names. The advanced
-// tasks sit behind the Advanced tab, which shows a second row of tabs for them.
+// One [data-tab] panel shows at a time: the one the address's #fragment names.
 
 const panels = [...document.querySelectorAll('[data-tab]')];
-const advanced = ['#advanced', ...[...document.querySelectorAll('#subtabs a')].map(a => a.getAttribute('href'))];
 
 function showTab() {
   // #refusal:cert-expired opens the refusal tab with that fault chosen.
   const [want, choice] = location.hash.slice(1).split(':');
   const tab = panels.some(p => p.dataset.tab === want) ? want : 'start';
   if (tab === 'refusal' && [...$('rFault').options].some(o => o.value === choice)) { $('rFault').value = choice; renderTrust(); }
-  const inAdvanced = advanced.includes(`#${tab}`);
   for (const p of panels) p.hidden = p.dataset.tab !== tab;
-  $('subtabs').hidden = !inAdvanced;
-  for (const a of document.querySelectorAll('#tabs a, #subtabs a')) {
-    const href = a.getAttribute('href');
-    href === `#${tab}` || (href === '#advanced' && inAdvanced) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  for (const a of document.querySelectorAll('#tabs a')) {
+    a.getAttribute('href') === `#${tab}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   }
 }
 window.addEventListener('hashchange', () => { showTab(); window.scrollTo(0, 0); });
@@ -140,7 +133,6 @@ function feedIdText() {
 /** The line under the tabs, and everywhere else the feed or the root key is shown. */
 function renderStatus() {
   const key = hex(contractKey()), feed = val('feed');
-  $('pRoot').placeholder = 'the root key in Keys and settings, or with no chain the oracle\'s key';
   renderTrust();
   $('qFeedId').textContent = feedIdText();
   for (const el of document.querySelectorAll('.feedName')) el.textContent = feed;
@@ -151,13 +143,6 @@ function renderStatus() {
 $('feed').addEventListener('change', renderStatus);
 $('qRootCopy').append(copyButton(() => `0x${hex(contractKey())}`));
 $('qFeedIdCopy').append(copyButton(feedIdText));
-
-for (const sel of document.querySelectorAll('select[data-keys]')) {
-  sel.append(...ROLES.map(r => h('option', { value: r }, `the ${r} key`)));
-  if (sel.dataset.keys === 'hex') sel.append(h('option', { value: 'hex' }, 'another key'));
-  sel.value = 'oracle';
-}
-$('certIssuer').value = 'root';
 
 // ---- Files ------------------------------------------------------------------------------
 
@@ -193,14 +178,12 @@ function folderNote() {
       ? `Each result's Save button writes into ${folder.name}/.`
       : 'Nothing is saved unless you ask: each result has a Download button, which saves into the folder instead once you choose one.';
   }
-  $('feedBox').hidden = !folder;
   renderStatus();
 }
 
 $('pickFolder').addEventListener('click', async () => {
   try { folder = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch { return; }  // dismissed
   folderNote();
-  renderFeed();
 });
 
 // ---- Showing results ----------------------------------------------------------------------
@@ -222,7 +205,6 @@ function saveButton(file, text) {
     try {
       said.textContent = await save(file(), text);
       said.className = 'muted';
-      if (file().startsWith('attestations/')) renderFeed();
     } catch (e) { said.textContent = e.message; said.className = 'bad'; }
   } }, folder ? `Save into ${folder.name}/` : 'Download');
   return [b, said];
@@ -242,9 +224,6 @@ function show(box, note, doc, file, more = []) {
       ? h('div', {}, h('h3', {}, title), h('pre', {}, body), h('div', { class: 'row' }, copyButton(() => body)))
       : h('details', {}, h('summary', { class: 'muted' }, title), h('pre', {}, body)))));
 }
-
-const signedText = (tag, message, digest) =>
-  `tag      ${tag}\nmessage  ${hex(message)}\ndigest   ${hex(digest)}  = SHA256(SHA256(tag) || SHA256(tag) || message)`;
 
 function describe(a) {
   let worth = a.value;
@@ -350,13 +329,8 @@ const fileName = p => () => (val(`${p}Format`) === 'witness' ? val(`${p}Out`).re
 
 const chainDoc = chain => (chain.length === 1 ? chain[0] : chain);
 
-/**
- * Put what was just signed in Check or convert's boxes; returns it as a result's `more`. A
- * `chain` of null empties the chain's box, and one of undefined leaves it.
- */
-function keep(a, chain) {
-  $('pAtt').value = pretty(a);
-  if (chain !== undefined) $('pChain').value = chain ? pretty(chainDoc(chain)) : '';
+/** What was signed, as a result's `more`: the attestation shown outright, the chain on a click. */
+function signedDocuments(a, chain) {
   return [['The attestation', pretty(a), true], ...(chain ? [['The chain', pretty(chainDoc(chain))]] : [])];
 }
 
@@ -370,7 +344,7 @@ action('qSign', 'qResult', async () => {
   const fields = taskInputs('q'), nonce = val('qUtxo') ? utxoNonce(val('qUtxo')) : undefined;
   const a = signedAttestation('oracle', { ...fields, nonce }), chain = chainFor(fields.feed, fields.time, trust);
   const doc = output('q', a, chain, contractKey(), { ...paramOptions('q'), nonce });
-  show('qResult', `${describe(a)}, signed by the oracle's key, ${TRUSTED[trust]}${nonce ? ', with the nonce of that UTXO' : ''}.`, doc, fileName('q'), keep(a, chain));
+  show('qResult', `${describe(a)}, signed by the oracle's key, ${TRUSTED[trust]}${nonce ? ', with the nonce of that UTXO' : ''}.`, doc, fileName('q'), signedDocuments(a, chain));
 });
 
 action('rSign', 'rResult', async () => {
@@ -386,164 +360,9 @@ action('rSign', 'rResult', async () => {
   // A fault breaks a signature or a certificate; a misuse leaves both valid.
   if ((broken === null) !== Boolean(misuse)) throw new OracleError(broken ?? 'what was signed verifies after all, so there is nothing for a contract to refuse');
   const doc = output('r', a, chain, contractKey(), { ...paramOptions('r'), check: false });
-  show('rResult', [h('p', { class: 'good' }, 'A contract should refuse these: ', misuse ?? broken, '.')], doc, fileName('r'), keep(a, chain));
-});
-
-/** Every attestation in the folder's attestations/, newest first, with whether it verifies. */
-async function readFeed() {
-  const out = [];
-  let dir;
-  try { dir = await folder.getDirectoryHandle('attestations'); } catch { return out; }
-  for await (const entry of dir.values()) {
-    if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
-    let docs;
-    try { docs = [].concat(JSON.parse(await (await entry.getFile()).text())); } catch { docs = [null]; }
-    for (const a of docs) {
-      let valid = true;
-      try { checkAttestation(a); } catch { valid = false; }
-      out.push({ file: entry.name, a, valid });
-    }
-  }
-  return out.sort((x, y) => (y.a?.time || 0) - (x.a?.time || 0));
-}
-
-async function renderFeed() {
-  if (!folder) return;
-  const feed = await readFeed();
-  const rows = feed.slice(0, 50).map(({ file, a, valid }) => valid
-    ? h('tr', {}, h('td', {}, a.feed), h('td', { class: 'r' }, decimalsOrNull(a.feed) === null ? a.value : priceText(a.value, a.feed)),
-        h('td', {}, date(a.time)), h('td', { class: 'muted' }, h('code', {}, file)))
-    : h('tr', {}, h('td', { colspan: '4', class: 'bad' }, h('code', {}, file), ' holds something that isn\'t a valid attestation')));
-  const more = feed.length > 50 ? [h('p', { class: 'muted' }, `and ${feed.length - 50} older`)] : [];
-  $('feedList').replaceChildren(...(rows.length ? [h('table', {}, ...rows), ...more] : [h('p', { class: 'muted' }, 'The feed is empty.')]));
-}
-
-$('feedRefresh').addEventListener('click', renderFeed);
-$('feedClear').addEventListener('click', async () => {
-  if (!confirm(`Delete every .json file in ${folder.name}/attestations/? They can't be brought back.`)) return;
-  try {
-    const dir = await folder.getDirectoryHandle('attestations');
-    const names = [];
-    for await (const entry of dir.values()) if (entry.kind === 'file' && entry.name.endsWith('.json')) names.push(entry.name);
-    for (const name of names) await dir.removeEntry(name);
-  } catch {}
-  renderFeed();
-});
-
-// ---- Check or convert -------------------------------------------------------------------
-
-function paramsInput() {
-  if (!val('pAtt')) throw new OracleError('sign a price on another tab first, or paste an attestation and its chain');
-  const a = JSON.parse(val('pAtt')), chain = val('pChain') ? [].concat(JSON.parse(val('pChain'))) : null;
-  const root = val('pRoot') ? unhex(val('pRoot'), 32, 'the contract\'s key') : pub(chain ? 'root' : 'oracle');
-  return { a, chain, root, nonce: val('pUtxo') ? utxoNonce(val('pUtxo')) : undefined };
-}
-
-action('pWrite', 'pResult', async () => {
-  const { a, chain, root, nonce } = paramsInput();
-  const doc = output('p', a, chain, root, { ...paramOptions('p'), check: $('pCheck').checked, nonce });
-  show('pResult', val('pFormat') === 'witness' ? 'The witness file.' : 'The params.', doc, fileName('p'));
-});
-
-action('pVerify', 'pResult', () => {
-  const { a, chain, root, nonce } = paramsInput();
-  chain ? checkChain(a, chain, root, nonce) : checkDirect(a, root, nonce);
-  const path = !chain ? 'the contract holds' : chain.length === 2 ? 'the root key certifies a delegate, which certifies' : 'the root key certifies';
-  $('pResult').replaceChildren(h('p', { class: 'good' }, `It verifies: ${path} the key that signed ${describe(a)}.`));
-});
-
-$('pMergeFile').addEventListener('change', async e => {
-  if (e.target.files[0]) $('pMerge').value = await e.target.files[0].text();
-});
-
-// ---- By hand: certificates --------------------------------------------------------------
-
-function certify() {
-  const feed = val('feed'), shape = val('certShape'), fault = val('certFault');
-  const validFrom = now() - Math.round(Number(val('certAgo')) * HOUR);
-  const validUntil = validFrom + Math.round(Number(val('certDays')) * DAY);
-  if (!Number.isFinite(validUntil) || validUntil < validFrom) throw new OracleError('the certificate must last a positive number of days');
-  const make = (issuerRole, subject, role, scope) =>
-    signedCertificate(issuerRole, { subject, role, feed: scope === 'any' ? null : feed, validFrom, validUntil, fault });
-  if (shape === 'direct') return make('root', pub('oracle'), ROLE_ORACLE, val('certScope'));
-  if (shape === 'delegated') {
-    return [make('root', pub('delegate'), ROLE_DELEGATE, val('certDelegateScope')),
-            make('delegate', pub('oracle'), ROLE_ORACLE, val('certScope'))];
-  }
-  const subject = val('certSubject') === 'hex' ? unhex(val('certSubjectHex'), 32, 'the subject') : pub(val('certSubject'));
-  return make(val('certIssuer'), subject, Number(val('certRole')), val('certScope'));
-}
-
-function certShape() {
-  $('certOne').hidden = val('certShape') !== 'one';
-  $('certDelegate').hidden = val('certShape') !== 'delegated';
-  $('certSubjectHex').hidden = val('certSubject') !== 'hex';
-}
-$('certShape').addEventListener('change', certShape);
-$('certSubject').addEventListener('change', certShape);
-
-action('certify', 'certResult', async () => {
-  const doc = certify(), list = [].concat(doc);
-  $('pChain').value = pretty(doc);
-  const signed = list.map(c => {
-    const args = [unhex(c.subject), c.role, c.feed, c.valid_from, c.valid_until];
-    return signedText(CERTIFICATE_TAG, certificateMessage(...args), certificateDigest(...args));
-  }).join('\n\n');
-  show('certResult', `For attestations from ${date(list[0].valid_from)} to ${date(list[0].valid_until)}.`, doc, () => val('certOut'), [['What was signed', signed]]);
-});
-
-// ---- By hand: attestations --------------------------------------------------------------
-
-function attestationTime() {
-  if (!val('attTime')) return minutesAgo(val('attAgo'));
-  if (!/^\d+$/.test(val('attTime'))) throw new OracleError('the Unix time is not a whole number of seconds');
-  return Number(val('attTime'));
-}
-
-/** Sign the form's attestation. */
-function attest() {
-  const feed = val('feed');
-  const info = val('attInfoKind') === 'text' ? sha256(utf8(val('attInfo'))) : unhex(val('attInfo'), 32, 'info');
-  const nonce = { zero: () => ZERO, utxo: () => utxoNonce(val('attNonce')), random: () => randomBytes(32),
-                  hex: () => unhex(val('attNonce'), 32, 'the nonce') }[val('attNonceKind')]();
-  return signedAttestation(val('attSigner'), {
-    feed, value: val('attKind') === 'price' ? scaled(val('attAmount'), feed) : whole(val('attAmount')), time: attestationTime(),
-    info, nonce, aux: val('attAux') === 'zero' ? ZERO : undefined, fault: val('attFault'),
-  });
-}
-
-action('attSign', 'attResult', () => {
-  const a = attest();
-  keep(a);
-  // What was signed is the attestation as it was before any fault changed it.
-  const args = [a.feed, val('attFault') === 'value' ? BigInt(a.value) - 1n : a.value, a.time, unhex(a.info), unhex(a.nonce)];
-  show('attResult', `Signed ${describe(a)}.`, a, () => `attestations/${a.time}-${a.value}.json`,
-    [['What was signed', signedText(ATTESTATION_TAG, attestationMessage(...args), attestationDigest(...args))]]);
-});
-
-$('attInfo').value = DEFAULT_INFO_TEXT;
-$('attNonceKind').addEventListener('change', () => {
-  $('attNonce').hidden = !['hex', 'utxo'].includes(val('attNonceKind'));
-  $('attNonce').placeholder = val('attNonceKind') === 'utxo' ? 'txid:vout, the txid as an explorer shows it' : '32 bytes of hex';
-});
-$('attInfoKind').addEventListener('change', () => {
-  $('attInfo').value = val('attInfoKind') === 'text' ? DEFAULT_INFO_TEXT : hex(sha256(utf8(val('attInfo'))));
-});
-
-// ---- Sign something else ----------------------------------------------------------------
-
-$('msgHash').addEventListener('change', () => { $('msgTag').hidden = val('msgHash') !== 'tagged'; });
-
-action('msgSign', 'msgResult', () => {
-  const bytes = val('msgKind') === 'text' ? utf8($('msg').value) : unhex(val('msg'), null, 'the message');
-  const digest = { sha256: () => sha256(bytes), tagged: () => taggedHash(val('msgTag'), bytes), none: () => bytes }[val('msgHash')]();
-  if (digest.length !== 32) throw new OracleError(`the message is ${digest.length} bytes, not 32: hash it, or give 32 bytes of hex`);
-  const key = secret(val('msgSigner'));
-  const doc = { key: hex(xonly(key)), message: hex(bytes), digest: hex(digest), sig: hex(sign(digest, key)) };
-  show('msgResult', `Signed by the ${val('msgSigner')} key.`, doc, () => 'signature.json');
+  show('rResult', [h('p', { class: 'good' }, 'A contract should refuse these: ', misuse ?? broken, '.')], doc, fileName('r'), signedDocuments(a, chain));
 });
 
 renderKeys();
-certShape();
 folderNote();
 showTab();

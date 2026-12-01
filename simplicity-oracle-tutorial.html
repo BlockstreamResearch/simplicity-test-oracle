@@ -4,7 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Add an oracle to a Simplicity program</title>
+<title>Price oracle tutorial for SimplicityHL on Liquid and Bitcoin</title>
+<meta name="description" content="Verify an oracle's BIP-340 signed price in a SimplicityHL program, run it with a witness file, and test that it refuses bad prices. For Liquid and Bitcoin.">
+<link rel="canonical" href="https://stringhandler.github.io/test-oracle/simplicity-oracle-tutorial.html">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Test oracle">
+<meta property="og:title" content="Price oracle tutorial for SimplicityHL on Liquid and Bitcoin">
+<meta property="og:description" content="Verify an oracle's BIP-340 signed price in a SimplicityHL program, run it with a witness file, and test that it refuses bad prices. For Liquid and Bitcoin.">
+<meta property="og:url" content="https://stringhandler.github.io/test-oracle/simplicity-oracle-tutorial.html">
+<meta property="og:image" content="https://stringhandler.github.io/test-oracle/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "proficiencyLevel": "Beginner", "name": "Price oracle tutorial for SimplicityHL on Liquid and Bitcoin", "headline": "Price oracle tutorial for SimplicityHL on Liquid and Bitcoin", "description": "Verify an oracle's BIP-340 signed price in a SimplicityHL program, run it with a witness file, and test that it refuses bad prices. For Liquid and Bitcoin.", "url": "https://stringhandler.github.io/test-oracle/simplicity-oracle-tutorial.html", "inLanguage": "en", "image": "https://stringhandler.github.io/test-oracle/og.png", "about": ["Simplicity", "SimplicityHL", "Liquid Network", "Bitcoin", "Oracle"]}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,16 +37,16 @@
 <article>
 
   <ol class="contents">
-    <li><a href="#trust">What the program trusts</a></li>
-    <li><a href="#check">Add the check</a></li>
-    <li><a href="#use">Use the price</a></li>
+    <li><a href="#trust">How a Simplicity program trusts an oracle</a></li>
+    <li><a href="#check">Verify the oracle's signature in SimplicityHL</a></li>
+    <li><a href="#use">Use the oracle's price in your program</a></li>
     <li><a href="#spend">Run it with a signed price</a></li>
-    <li><a href="#refuse">Check that it refuses</a></li>
+    <li><a href="#refuse">Test that it refuses bad prices</a></li>
     <li><a href="#next">What comes next</a></li>
   </ol>
-  <p class="muted">You will write a program that can be spent only when an oracle says BTC is below $80,000, and test it with the <a href="./">test oracle</a>, which signs any price you ask for. The test oracle calls a program a <em>contract</em> and its witness values <em>params</em>: they are the same things.</p>
+  <p class="muted">You will write a SimplicityHL program, for Liquid or Bitcoin, that can be spent only when a price oracle says BTC is below $80,000, and test it with the <a href="./">test oracle</a>, which signs any price you ask for. The test oracle calls a program a <em>contract</em> and its witness values <em>params</em>: they are the same things.</p>
 
-  <h2 id="trust">1. What the program trusts</h2>
+  <h2 id="trust">1. How a Simplicity program trusts an oracle</h2>
   <p>The program holds the oracle's public key. Whoever spends the program hands it an attestation, and the program checks that this key signed it.</p>
   <p class="flow"><b>oracle key</b> signs → <b>a price</b></p>
   <p>An attestation says that a <em>feed</em>, such as <code>BTC/USD:2</code>, had a <em>value</em> at a <em>time</em>. What the program fixes, nobody can change. What it takes from the witness, the spender chooses, so the signature has to cover it:</p>
@@ -44,7 +57,7 @@
     <tr><td>Attestation: value, time, info, signature</td><td>The witness</td><td>The oracle's key signed them. <code>info</code> is a hash of how the oracle worked the value out.</td></tr>
   </table>
 
-  <h2 id="check">2. Add the check</h2>
+  <h2 id="check">2. Verify the oracle's signature in SimplicityHL</h2>
   <p>Paste this into your program. It hashes the attestation's fields the way the oracle did, and fails the program unless the key signed that hash.</p>
   <pre>// ---- Checking an oracle's signed price: paste this into your program -------------------
 
@@ -71,7 +84,7 @@ fn verify_attestation(key: Pubkey, feed_id: u256, nonce: u256, attestation: Atte
 }</pre>
   <p class="muted">The <code>nonce</code> is zero for an ordinary attestation, which anyone can fetch and present. The long constant is where the hash starts: SHA-256 after the format's tag, worked out ahead of time so the program doesn't hash the tag on every spend.</p>
 
-  <h2 id="use">3. Use the price</h2>
+  <h2 id="use">3. Use the oracle's price in your program</h2>
   <p>Call the check with the oracle's key and the feed id. It returns the price and the time the oracle gave it:</p>
   <pre>/// The test oracle's own key. Anyone can sign as it: replace it before real funds.
 fn oracle_key() -&gt; Pubkey {
@@ -105,7 +118,7 @@ simc price_below.simf price_below.wit          # 0.4</pre>
   <p>It prints the program and the witness, encoded, which is what a transaction spending the program's address carries. The compiler checks the witness's types, not the signature: that is checked when the program runs, in your tools' test runner or when the chain validates the spend. From here the steps are your tools' own: fund the program's address, then spend it with that program and witness.</p>
   <p class="muted">Tools that fill in witness values by name take them without the types: that is the page's other format, <strong>params, as JSON</strong>.</p>
 
-  <h2 id="refuse">5. Check that it refuses</h2>
+  <h2 id="refuse">5. Test that it refuses bad prices</h2>
   <p>A check that accepts good data proves little. <a href="./#refusal">Test a refusal</a> makes the same witness with one thing wrong. Each link opens it with that fault chosen:</p>
   <table>
     <tr><th>What is wrong</th><th>What refuses it</th></tr>
@@ -118,11 +131,11 @@ simc price_below.simf price_below.wit          # 0.4</pre>
   <h2 id="next">6. What comes next</h2>
   <p>The program now trusts one key to say what the price was. Three things it doesn't do yet:</p>
   <ul>
-    <li><strong>It can't tell an old price from a new one.</strong> An attestation never stops verifying, so whoever spends the program can pick any price the oracle ever signed. <a href="certificates.html#limits">What a valid signature doesn't prove</a> has the checks for that.</li>
-    <li><strong>It can't change its oracle's key.</strong> The key is part of the program, so a new or leaked key means a new program and a new address. <a href="certificates.html">Tutorial 2</a> fixes a root key instead, which certifies oracle keys as they come and go.</li>
-    <li><strong>Its key is a test key.</strong> The secret is published, so anyone can sign any price. <a href="certificates.html#real">Move to a real oracle</a> says what to replace before real funds.</li>
+    <li><strong>It can't tell an old price from a new one.</strong> An attestation never stops verifying, so whoever spends the program can pick any price the oracle ever signed. <a href="simplicity-oracle-certificates.html#limits">What a valid signature doesn't prove</a> has the checks for that.</li>
+    <li><strong>It can't change its oracle's key.</strong> The key is part of the program, so a new or leaked key means a new program and a new address. <a href="simplicity-oracle-certificates.html">Tutorial 2, on oracle key certificates,</a> fixes a root key instead, which certifies oracle keys as they come and go.</li>
+    <li><strong>Its key is a test key.</strong> The secret is published, so anyone can sign any price. <a href="simplicity-oracle-certificates.html#real">Move to a real oracle</a> says what to replace before real funds.</li>
   </ul>
-  <p>The same code runs on Bitcoin and on Liquid: <a href="certificates.html#chains">what differs between them</a> is in the transaction, not the check.</p>
+  <p>The same code runs on Bitcoin and on Liquid: <a href="simplicity-oracle-certificates.html#chains">what differs between them</a> is in the transaction, not the check.</p>
 </article>
 </main>
 <script type="module">

@@ -4,31 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Certify oracle keys with a root key</title>
+<title>Oracle key certificates for Simplicity on Liquid and Bitcoin</title>
+<meta name="description" content="Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.">
+<link rel="canonical" href="https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Test oracle">
+<meta property="og:title" content="Oracle key certificates for Simplicity on Liquid and Bitcoin">
+<meta property="og:description" content="Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.">
+<meta property="og:url" content="https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html">
+<meta property="og:image" content="https://stringhandler.github.io/test-oracle/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "proficiencyLevel": "Intermediate", "name": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "headline": "Oracle key certificates for Simplicity on Liquid and Bitcoin", "description": "Let a Simplicity program trust a root key that certifies oracle keys, so keys can rotate without a new contract. SimplicityHL code for Liquid and Bitcoin.", "url": "https://stringhandler.github.io/test-oracle/simplicity-oracle-certificates.html", "inLanguage": "en", "image": "https://stringhandler.github.io/test-oracle/og.png", "about": ["Simplicity", "SimplicityHL", "Liquid Network", "Bitcoin", "Oracle"]}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="band"><div>
   <span class="eyebrow"><a href="./">← Test oracle</a> · Tutorial 2 of 2</span>
   <h1>Certify oracle keys with a root key</h1>
-  <p>In <a href="docs.html">tutorial 1</a> the program held the oracle's key, so a new or leaked key meant a new program. Here it holds a root key instead. The root key signs certificates that say which keys may sign prices, and for how long, so oracle keys can change while the program stays the same.</p>
+  <p>In <a href="simplicity-oracle-tutorial.html">tutorial 1</a> the program held the oracle's key, so a new or leaked key meant a new program. Here it holds a root key instead. The root key signs certificates that say which keys may sign prices, and for how long, so oracle keys can change while the program stays the same.</p>
 </div></header>
 <main>
 <article>
 
   <ol class="contents">
-    <li><a href="#trust">What the program trusts</a></li>
-    <li><a href="#check">Add the certificate check</a></li>
+    <li><a href="#trust">How a root key certifies oracle keys</a></li>
+    <li><a href="#check">Verify the certificate chain in SimplicityHL</a></li>
     <li><a href="#use">Use the price</a></li>
     <li><a href="#spend">Run it with a signed price</a></li>
-    <li><a href="#refuse">Check that it refuses</a></li>
+    <li><a href="#refuse">Test that it refuses bad certificates</a></li>
     <li><a href="#limits">What a valid signature doesn't prove</a></li>
-    <li><a href="#chains">Bitcoin and Liquid</a></li>
+    <li><a href="#chains">Simplicity oracles on Bitcoin and on Liquid</a></li>
     <li><a href="#real">Move to a real oracle</a></li>
   </ol>
-  <p class="muted">This builds on the program from <a href="docs.html">tutorial 1</a>. Steps 6 to 8 apply to that program as well.</p>
+  <p class="muted">This builds on the program from <a href="simplicity-oracle-tutorial.html">tutorial 1</a>. Steps 6 to 8 apply to that program as well.</p>
 
-  <h2 id="trust">1. What the program trusts</h2>
+  <h2 id="trust">1. How a root key certifies oracle keys</h2>
   <p>A <strong>certificate</strong> is the root key's signed statement that another key may sign attestations for a feed between two times. Whoever spends the program now hands it the attestation and the certificates that lead from the root key to the key that signed it: the <em>chain</em>.</p>
   <p class="flow"><b>root key</b> certifies → <b>oracle key</b> signs → <b>a price</b></p>
   <p>A chain is one certificate, as above, or two: the root key can certify a <em>delegate</em> key, which certifies oracle keys in its place. The root key then stays offline and is used perhaps once a year.</p>
@@ -40,7 +53,7 @@
     <tr><td>Chain: one certificate, or two</td><td>The witness</td><td>The root key signed the first, and each certifies the key that signed the next.</td></tr>
   </table>
 
-  <h2 id="check">2. Add the certificate check</h2>
+  <h2 id="check">2. Verify the certificate chain in SimplicityHL</h2>
   <p>Keep the code from tutorial 1 and add this below it. It checks each certificate's signature, feed and dates, then checks the attestation against the key the chain ends at.</p>
   <pre>// ---- Checking the oracle key's certificates: add this below the code you have ----------
 
@@ -136,7 +149,7 @@ fn main() {
 simc price_below.simf price_below.wit          # 0.4</pre>
   <p>It prints the program and the witness, encoded, which is what a transaction spending the program's address carries. The compiler checks the witness's types, not the signature: that is checked when the program runs, in your tools' test runner or when the chain validates the spend. From here the steps are your tools' own: fund the program's address, then spend it with that program and witness.</p>
 
-  <h2 id="refuse">5. Check that it refuses</h2>
+  <h2 id="refuse">5. Test that it refuses bad certificates</h2>
   <p>Everything tutorial 1 refused is still refused. <a href="./#refusal">Test a refusal</a> now also breaks the certificate. Each link opens it with that fault chosen:</p>
   <table>
     <tr><th>What is wrong with the certificate</th><th>What refuses it</th></tr>
@@ -149,7 +162,7 @@ simc price_below.simf price_below.wit          # 0.4</pre>
   <p>Try both chains: the root key certifying the oracle's key itself, and through a delegate.</p>
 
   <h2 id="limits">6. What a valid signature doesn't prove</h2>
-  <p>This applies with or without certificates: a program from <a href="docs.html">tutorial 1</a> calls <code>verify_attestation</code> where the examples here call <code>verify_certified_attestation</code>.</p>
+  <p>This applies with or without certificates: a program from <a href="simplicity-oracle-tutorial.html">tutorial 1</a> calls <code>verify_attestation</code> where the examples here call <code>verify_certified_attestation</code>.</p>
   <p>The check proves that a certified oracle said the feed had this value at this time. It doesn't prove the time is now: a program can't see the clock, and an attestation never stops verifying. Whoever spends the program picks the attestation that suits them best, out of every one the oracle ever signed. Decide which of these your program needs.</p>
   <p class="muted">On Bitcoin, the two helpers in this step can't be compiled yet: see <a href="#chains">step 7</a>.</p>
   <p><strong>Not dated in the future.</strong> A leaked oracle key could sign a price dated weeks ahead. A lock time stops that: the transaction can't be mined until the chain's time has nearly reached the attestation's.</p>
@@ -188,7 +201,7 @@ fn current_outpoint_nonce() -&gt; u256 {
     <li>The certificate format also has revocations, for a key that leaks before its certificate expires. This page and the test oracle don't cover them.</li>
   </ul>
 
-  <h2 id="chains">7. Bitcoin and Liquid</h2>
+  <h2 id="chains">7. Simplicity oracles on Bitcoin and on Liquid</h2>
   <p>An attestation and a certificate name no chain, so the same signed price serves a program on either, and the test oracle makes no distinction. What differs is in the program and its transaction:</p>
   <table>
     <tr><th></th><th>Liquid</th><th>Bitcoin</th></tr>
@@ -209,7 +222,7 @@ fn current_outpoint_nonce() -&gt; u256 {
     <li><strong>The feed's name</strong>, exactly as it signs it, such as <code>BTC/USD:2</code>. The feed id in your program is that name in ASCII, padded with zero bytes to 32: the test oracle shows it for any name you set under <a href="./#settings">Keys and settings</a>.</li>
     <li><strong>Where it publishes</strong> its attestations and certificates. They are JSON documents of the shapes the test oracle shows under <em>The attestation</em> and <em>The chain</em> in each result.</li>
   </ul>
-  <p>Then check one before you rely on it. Paste a real attestation and its chain into <a href="./#check">Check or convert</a> with the oracle's key: it runs the same check as your program, and turns them into a witness file or params. Run the refusals in step 5 once more against the program with its real key: every one of them must still fail, now because the test keys mean nothing to it.</p>
+  <p>Then try one before you rely on it. Write a real attestation as a witness, with its fields in the order the examples above have them, and run your program with it. Run the refusals in step 5 once more against the program with its real key: every one of them must still fail, now because the test keys mean nothing to it.</p>
   <p class="muted">The byte layout of both formats is in <a href="https://github.com/stringhandler/test-oracle#the-formats">the repository's README</a>.</p>
 </article>
 </main>

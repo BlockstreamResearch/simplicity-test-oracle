@@ -4,7 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Test oracle</title>
+<title>Test oracle for Simplicity contracts on Liquid and Bitcoin</title>
+<meta name="description" content="Sign test prices for Simplicity contracts on Liquid and Bitcoin: oracle attestations, key certificates and SimplicityHL witness files, made in your browser.">
+<link rel="canonical" href="https://stringhandler.github.io/test-oracle/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Test oracle">
+<meta property="og:title" content="Test oracle for Simplicity contracts on Liquid and Bitcoin">
+<meta property="og:description" content="Sign test prices for Simplicity contracts on Liquid and Bitcoin: oracle attestations, key certificates and SimplicityHL witness files, made in your browser.">
+<meta property="og:url" content="https://stringhandler.github.io/test-oracle/">
+<meta property="og:image" content="https://stringhandler.github.io/test-oracle/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0"}, "name": "Test oracle for Simplicity contracts on Liquid and Bitcoin", "description": "Sign test prices for Simplicity contracts on Liquid and Bitcoin: oracle attestations, key certificates and SimplicityHL witness files, made in your browser.", "url": "https://stringhandler.github.io/test-oracle/", "inLanguage": "en", "image": "https://stringhandler.github.io/test-oracle/og.png", "about": ["Simplicity", "SimplicityHL", "Liquid Network", "Bitcoin", "Oracle"]}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,25 +32,19 @@
     <a href="#start">Start</a>
     <a href="#price">Get a price</a>
     <a href="#refusal">Test a refusal</a>
-    <a class="aside" href="#advanced">Advanced</a>
-    <a href="docs.html">Tutorial</a>
-  </nav>
-  <nav id="subtabs" class="sub" aria-label="Advanced tasks" hidden>
-    <a href="#check">Check or convert</a>
-    <a href="#message">Sign a message</a>
-    <a href="#byhand">By hand</a>
-    <a href="#settings">Keys and settings</a>
+    <a class="aside" href="#settings">Keys and settings</a>
+    <a href="simplicity-oracle-tutorial.html">Tutorial</a>
   </nav>
   <p id="status" class="muted"></p>
 
   <div data-tab="start">
     <h2 class="ask">What would you like to do?</h2>
-    <a class="choice first" href="docs.html"><strong>Add an oracle to my Simplicity program: start here</strong><span>A short tutorial: the code that checks an oracle's signed price, and how to run it against this page. A second one adds certificates, so oracle keys can change. The tasks below make their test data.</span></a>
+    <a class="choice first" href="simplicity-oracle-tutorial.html"><strong>Add an oracle to my Simplicity program: start here</strong><span>A short tutorial: the code that checks an oracle's signed price, and how to run it against this page. A second one adds certificates, so oracle keys can change. The tasks below make their test data.</span></a>
     <div class="choices">
       <a class="choice" href="#price"><strong>Get a price my contract will accept</strong><span>A signed price and its certificates, as the <code>ATTESTATION</code> and <code>CHAIN</code> params a contract action takes.</span></a>
       <a class="choice" href="#refusal"><strong>Check that my contract refuses bad data</strong><span>The same params with one thing wrong: a forged signature, an expired certificate, a price changed after signing.</span></a>
     </div>
-    <p class="muted">Something else? <a href="#advanced">Advanced</a> checks a signed price you already have, signs other messages, sets every field by hand, and swaps in keys or a feed of your own.</p>
+    <p class="muted">They sign with public test keys, for one feed. To use keys or a feed of your own, see <a href="#settings">Keys and settings</a>.</p>
     <section class="card">
       <h2>How it fits together</h2>
       <p class="flow"><b>root key</b> certifies → <b>oracle key</b> signs → <b>a price</b></p>
@@ -71,7 +78,7 @@
           <div class="row"><code id="qRoot"></code><span id="qRootCopy"></span></div>
           <div class="row"><label>and this feed id</label><code id="qFeedId"></code><span id="qFeedIdCopy"></span></div>
           <p class="muted">Want a different key, or another feed than <code class="feedName"></code>? <a href="#settings">Change them in Keys and settings</a>.</p>
-          <p class="muted"><a href="docs.html">The tutorial</a> shows the code that checks a price against them.</p>
+          <p class="muted"><a href="simplicity-oracle-tutorial.html">The SimplicityHL oracle tutorial</a> shows the code that checks a price against them.</p>
         </li>
         <li>
         <h3>Choose the price</h3>
@@ -172,162 +179,6 @@
     </section>
   </div>
 
-  <div data-tab="advanced">
-    <h2 class="ask">Advanced</h2>
-    <p class="muted">For your own documents, keys and fields. The simple tasks need none of these.</p>
-    <div class="choices">
-      <a class="choice" href="#check"><strong>Check a signed price I already have</strong><span>Verify an attestation and its certificates under a root key, or turn them into params.</span></a>
-      <a class="choice" href="#message"><strong>Sign something else</strong><span>A BIP-340 signature over any message, for contracts that check another format.</span></a>
-      <a class="choice" href="#byhand"><strong>Set every field by hand</strong><span>Any certificate between any two keys, and attestations with the info, nonce, signer and randomness you choose.</span></a>
-      <a class="choice" href="#settings"><strong>Use keys or a feed of my own</strong><span>Replace the test keys, name another feed, or choose a folder for the page to write its files into.</span></a>
-    </div>
-  </div>
-
-  <div data-tab="check">
-    <section class="card">
-      <h2>Check a signed price, or turn it into params</h2>
-      <p class="muted">An attestation and its chain, checked under a root key as a contract checks them, and written as the <code>ATTESTATION</code> and <code>CHAIN</code> params a contract action takes. Both boxes hold what you last signed on the other tabs; paste others to use those.</p>
-      <label for="pAtt">The attestation</label>
-      <textarea id="pAtt" spellcheck="false" placeholder='{"key": "…", "feed": "BTC/USD:2", "value": "8423150", "time": 1792742400, "info": "…", "nonce": "…", "sig": "…"}'></textarea>
-      <label for="pChain">The chain: one certificate, or a list of two. Leave it empty for a contract that holds the oracle's key itself</label>
-      <textarea id="pChain" spellcheck="false" placeholder='{"issuer": "…", "subject": "…", "role": 1, "feed": "BTC/USD:2", "valid_from": 1792108800, "valid_until": 1794700799, "sig": "…"}'></textarea>
-      <div class="row">
-        <label for="pRoot">The contract's key</label><input id="pRoot" class="key" placeholder="">
-      </div>
-      <div class="row">
-        <label for="pUtxo">Nonce: the UTXO it is for</label><input id="pUtxo" class="key" placeholder="txid:vout. Leave empty for a zero nonce: a public price" spellcheck="false">
-      </div>
-      <div class="row">
-        <label><input id="pCheck" type="checkbox" checked> Only make params from what verifies. Untick to make params a contract should refuse</label>
-      </div>
-      <div class="row">
-        <label for="pPrefix">Name prefix</label><input id="pPrefix" class="num" placeholder="none">
-      </div>
-      <label for="pMerge">Other params to merge in, as JSON</label>
-      <textarea id="pMerge" spellcheck="false" style="min-height:60px" placeholder='{"fee_rate": "0.2"}'></textarea>
-      <div class="row">
-        <label class="plain" for="pMergeFile">Load them from a file</label><input id="pMergeFile" type="file" accept=".json,application/json">
-      </div>
-      <div class="row">
-        <button id="pVerify">Check</button>
-        <label for="pFormat">or give me</label>
-        <select id="pFormat"><option value="params">params, as JSON</option><option value="witness">a SimplicityHL witness file, with types</option></select>
-        <button id="pWrite" class="plain">Make them</button>
-        <label for="pOut">File name, if you download</label><input id="pOut" class="wide" value="params.json">
-      </div>
-      <div id="pResult" class="result"></div>
-    </section>
-  </div>
-
-  <div data-tab="message">
-  <section class="card">
-    <h2>Sign something else</h2>
-    <p class="muted">A BIP-340 signature over 32 bytes of your choosing, for contracts that check something other than the formats above.</p>
-    <div class="row">
-      <select id="msgKind"><option value="text">Text</option><option value="hex">Bytes, as hex</option></select>
-      <input id="msg" class="key" placeholder="the message">
-    </div>
-    <div class="row">
-      <label for="msgHash">Sign</label>
-      <select id="msgHash">
-        <option value="sha256">its SHA-256</option>
-        <option value="tagged">its tagged hash</option>
-        <option value="none">it as it is: 32 bytes</option>
-      </select>
-      <input id="msgTag" class="wide" placeholder="the tag" hidden>
-      <label for="msgSigner">with</label><select id="msgSigner" data-keys></select>
-      <button id="msgSign">Sign</button>
-    </div>
-    <div id="msgResult" class="result"></div>
-  </section>
-
-  </div>
-
-  <div data-tab="byhand">
-    <p class="muted">Every field of a certificate and an attestation. What you sign here lands in <a href="#check">Check or convert</a>, which turns it into params.</p>
-  <section class="card">
-    <h2>Certificates</h2>
-    <p class="muted">The chain from the root key to the oracle's key. A delegated chain is both certificates in one file.</p>
-    <div class="row">
-      <label for="certShape">Certify</label>
-      <select id="certShape">
-        <option value="direct">root → oracle</option>
-        <option value="delegated">root → delegate → oracle</option>
-        <option value="one">one certificate of my choosing</option>
-      </select>
-      <span id="certOne" class="row" style="margin:0" hidden>
-        <label for="certIssuer">signed by</label><select id="certIssuer" data-keys></select>
-        <label for="certSubject">for the key</label><select id="certSubject" data-keys="hex"></select>
-        <input id="certSubjectHex" class="key" placeholder="the subject's public key, 32 bytes of hex" hidden>
-        <label for="certRole">as</label>
-        <select id="certRole"><option value="1">1: signs attestations</option><option value="2">2: signs certificates</option></select>
-      </span>
-    </div>
-    <div class="row">
-      <label for="certAgo">Valid from</label><input id="certAgo" class="num" type="number" value="24"><label for="certAgo">hours ago, for</label>
-      <input id="certDays" class="num" type="number" value="30" step="any"><label for="certDays">days</label>
-      <span class="muted">Negative hours start it in the future; a short life makes an expired one.</span>
-    </div>
-    <div class="row">
-      <label for="certScope">The oracle's certificate covers</label>
-      <select id="certScope"><option value="feed">this feed</option><option value="any">any feed</option></select>
-      <span id="certDelegate" class="row" style="margin:0" hidden>
-        <label for="certDelegateScope">the delegate's</label>
-        <select id="certDelegateScope"><option value="any">any feed</option><option value="feed">this feed</option></select>
-      </span>
-    </div>
-    <div class="row">
-      <label for="certFault">Break it</label>
-      <select id="certFault">
-        <option value="">no: a valid certificate</option>
-        <option value="sig">a corrupted signature</option>
-        <option value="key">signed by another key than its issuer</option>
-      </select>
-      <label for="certOut">File name</label><input id="certOut" class="wide" value="cert.json">
-      <button id="certify">Certify</button>
-    </div>
-    <div id="certResult" class="result"></div>
-  </section>
-
-  <section class="card">
-    <h2>Attestations</h2>
-    <p class="muted">A value for the feed at a time, signed by the oracle's key.</p>
-    <div class="row">
-      <select id="attKind"><option value="price">Price</option><option value="value">Value, as the feed scales it</option></select>
-      <input id="attAmount" class="num" value="84231.50">
-      <label for="attAgo">dated</label><input id="attAgo" class="num" type="number" value="0" step="any"><label for="attAgo">minutes ago, or at Unix time</label>
-      <input id="attTime" class="num" placeholder="now">
-    </div>
-    <div class="row">
-      <label for="attInfoKind">Info</label>
-      <select id="attInfoKind"><option value="text">the hash of the method</option><option value="hex">32 bytes of hex</option></select>
-      <input id="attInfo" class="key" >
-    </div>
-    <div class="row">
-      <label for="attNonceKind">Nonce</label>
-      <select id="attNonceKind"><option value="zero">zero: a public attestation</option><option value="utxo">for one UTXO: txid:vout</option><option value="random">random</option><option value="hex">32 bytes of hex</option></select>
-      <input id="attNonce" class="key" placeholder="32 bytes of hex" hidden>
-    </div>
-    <div class="row">
-      <label for="attSigner">Signed by</label><select id="attSigner" data-keys></select>
-      <label for="attAux">with</label>
-      <select id="attAux"><option value="fresh">fresh randomness</option><option value="zero">zero randomness, as the test vectors</option></select>
-      <label for="attFault">Break it</label>
-      <select id="attFault">
-        <option value="">no: a valid attestation</option>
-        <option value="sig">a corrupted signature</option>
-        <option value="key">signed by another key than it names</option>
-        <option value="value">the value raised by one after signing</option>
-      </select>
-    </div>
-    <div class="row">
-      <button id="attSign">Sign</button>
-    </div>
-    <div id="attResult" class="result"></div>
-  </section>
-
-  </div>
-
   <div data-tab="settings">
   <section class="card">
     <h2>Keys, feed and files</h2>
@@ -348,11 +199,6 @@
     </div>
   </section>
 
-    <section id="feedBox" class="card" hidden>
-      <h2>The feed: what you saved to <code>attestations/</code> in the folder</h2>
-      <div id="feedList"></div>
-      <div class="row"><button id="feedRefresh" class="plain">Refresh</button><button id="feedClear" class="plain">Clear the feed</button></div>
-    </section>
   </div>
 
   <p class="muted">The source is in <a href="https://github.com/stringhandler/test-oracle">the repository</a>.</p>
